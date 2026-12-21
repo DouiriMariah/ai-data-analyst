@@ -1,0 +1,68 @@
+"""Load a CSV into an in-memory DuckDB table named `data`, and preview it."""
+
+import os
+import tempfile
+
+import duckdb
+import pandas as pd
+
+TABLE = "data"
+
+
+def load_csv(source):
+    """Load a CSV into a new in-memory DuckDB, in a table named `data`.
+
+    source: a file path (str) or the raw bytes of an uploaded file.
+    Column types are auto-detected by DuckDB.
+    Raises ValueError with a clear message if the file is empty or not a valid CSV.
+    """
+    if isinstance(source, (bytes, bytearray)):
+        if not source.strip():
+            raise ValueError("The file is empty.")
+        # DuckDB reads CSVs from disk, so write the uploaded bytes to a temp file.
+        tmp = tempfile.NamedTemporaryFile(suffix=".csv", delete=False)
+        try:
+            tmp.write(source)
+            tmp.close()
+            return _load_path(tmp.name)
+        finally:
+            os.remove(tmp.name)
+    return _load_path(str(source))
+
+
+def _load_path(path):
+    """Load the CSV file at `path` into a new connection."""
+    if not os.path.exists(path):
+        raise ValueError(f"File not found: {path}")
+    if os.path.getsize(path) == 0:
+        raise ValueError("The file is empty.")
+
+    con = duckdb.connect(":memory:")
+    try:
+        # Bound parameters are not allowed in CREATE TABLE AS, so escape quotes in the path.
+        safe_path = path.replace("'", "''")
+        con.execute(f"CREATE TABLE {TABLE} AS SELECT * FROM read_csv_auto('{safe_path}')")
+    except duckdb.Error as e:
+        con.close()
+        raise ValueError(f"This file is not a valid CSV: {e}") from None
+
+    if get_row_count(con) == 0:
+        con.close()
+        raise ValueError("The file has no data rows.")
+    return con
+
+
+def get_row_count(con):
+    """Number of rows in the `data` table."""
+    return con.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchall()[0][0]
+
+
+def get_schema(con):
+    """List of (column_name, type) for the `data` table, in column order."""
+    rows = con.execute(f"DESCRIBE {TABLE}").fetchall()
+    return [(row[0], row[1]) for row in rows]
+
+
+def get_sample_rows(con, n=5):
+    """First n rows of the `data` table, as a pandas DataFrame."""
+    return con.execute(f"SELECT * FROM {TABLE} LIMIT {int(n)}").df()
