@@ -6,7 +6,10 @@ import tempfile
 import duckdb
 import pandas as pd
 
+from analyst.guard import is_safe_select
+
 TABLE = "data"
+REFUSED_SUFFIX = "Only one read-only SELECT statement is allowed."
 
 
 def load_csv(source):
@@ -49,6 +52,11 @@ def _load_path(path):
     if get_row_count(con) == 0:
         con.close()
         raise ValueError("The file has no data rows.")
+
+    # Defense in depth: once the CSV is loaded, queries may not read local files
+    # or URLs, and the lock stops anyone turning that back on.
+    con.execute("SET enable_external_access = false")
+    con.execute("SET lock_configuration = true")
     return con
 
 
@@ -73,8 +81,14 @@ def run_sql(con, query, max_rows=200):
 
     Success: {"ok": True, "columns": [...], "rows": [...], "row_count": n, "truncated": bool}
     Failure: {"ok": False, "error": "<DuckDB error message>"}
+    Refused: {"ok": False, "error": "Refused: <reason>. Only one read-only SELECT ..."}
     Only the first `max_rows` rows are returned; row_count is the full count.
     """
+    # Guardrail first: anything but one SELECT is never executed.
+    safe, reason = is_safe_select(query)
+    if not safe:
+        return {"ok": False, "error": f"Refused: {reason}. {REFUSED_SUFFIX}"}
+
     # A new cursor per query, so concurrent users never share one cursor.
     cur = con.cursor()
     try:

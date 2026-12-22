@@ -77,3 +77,39 @@ def test_empty_bytes_raise_value_error():
 def test_not_a_csv_raises_value_error():
     with pytest.raises(ValueError):
         load_csv(bytes(range(256)) * 10)
+
+
+# ---------- Task 3: guardrail and lockdown ----------
+
+from analyst.db import run_sql  # noqa: E402
+from test_guard import REFUSED  # noqa: E402  (same list as the guard tests)
+
+
+def test_select_cannot_read_local_files():
+    con = load_csv(str(OTHER_CSV))
+    result = run_sql(con, "SELECT * FROM read_csv('data/campaigns.csv')")
+    assert result["ok"] is False
+
+
+def test_external_access_cannot_be_turned_back_on():
+    con = load_csv(str(OTHER_CSV))
+    with pytest.raises(Exception):
+        con.execute("SET enable_external_access = true")
+
+
+@pytest.mark.parametrize("query", REFUSED)
+def test_refused_query_is_not_run_and_rows_unchanged(query):
+    con = load_csv(str(OTHER_CSV))
+    before = get_row_count(con)
+    result = run_sql(con, query)
+    assert result["ok"] is False
+    assert result["error"].startswith("Refused: ")
+    assert result["error"].endswith("Only one read-only SELECT statement is allowed.")
+    assert get_row_count(con) == before
+
+
+def test_spec_examples_are_refused():
+    con = load_csv(str(OTHER_CSV))
+    for query in ["DROP TABLE data", "DELETE FROM data", "SELECT 1; DROP TABLE data"]:
+        assert run_sql(con, query)["ok"] is False
+    assert get_row_count(con) == 10

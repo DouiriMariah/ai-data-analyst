@@ -17,6 +17,7 @@ import pytest
 
 from analyst.agent import (
     COULD_NOT_ANSWER,
+    DAILY_LIMIT_MESSAGE,
     RATE_LIMIT_MESSAGE,
     ask,
     load_local_secrets,
@@ -71,6 +72,19 @@ GEMINI_429_BODY = [{"error": {
          "violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
                          "quotaValue": "10"}]},
         {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "34s"},
+    ],
+}}]
+
+
+# Same shape, but the per-day quota was hit.
+GEMINI_429_DAILY_BODY = [{"error": {
+    "code": 429,
+    "status": "RESOURCE_EXHAUSTED",
+    "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+         "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                         "quotaValue": "500"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "20s"},
     ],
 }}]
 
@@ -259,6 +273,48 @@ def test_rate_limit_info_reads_gemini_details():
 def test_rate_limit_info_without_details():
     info = rate_limit_info(rate_limit_error(None))
     assert info == {"quota_id": None, "quota_value": None, "retry_delay": None}
+
+
+# ---------- Task 3: guardrail in the agent ----------
+
+def test_per_day_rate_limit_is_not_retried(con, sleeps):
+    client = FakeClient([rate_limit_error(GEMINI_429_DAILY_BODY), final_answer("never used")])
+    result = ask(con, "Total spend?", client=client)
+
+    assert result["answer"] == DAILY_LIMIT_MESSAGE
+    assert sleeps == []  # no wait, no retry
+    assert len(client.calls) == 1
+
+
+def test_per_minute_rate_limit_is_retried_once(con, sleeps):
+    client = FakeClient([rate_limit_error(GEMINI_429_BODY), final_answer("Email has the best ROAS.")])
+    result = ask(con, "ROAS by channel?", client=client)
+
+    assert result["answer"] == "Email has the best ROAS."
+    assert len(client.calls) == 2
+    assert len(sleeps) == 1
+
+
+def test_refused_sql_goes_back_to_model_and_into_trace(con):
+    client = FakeClient([
+        tool_call("DELETE FROM data WHERE channel = 'Meta'"),
+        final_answer("Sorry, this app is read-only: I can't change or delete data."),
+    ])
+    result = ask(con, "Delete the Meta rows.", client=client)
+
+    assert result["trace"][0]["ok"] is False
+    assert result["trace"][0]["error"].startswith("Refused: ")
+    tool_message = [m for m in client.calls[1] if m["role"] == "tool"][0]
+    assert "Refused: " in tool_message["content"]
+    assert con.execute("SELECT COUNT(*) FROM data").fetchall()[0][0] == 4  # nothing deleted
+
+
+def test_system_prompt_says_app_is_read_only(con):
+    client = FakeClient([final_answer("ok")])
+    ask(con, "Delete everything", client=client)
+    system = client.calls[0][0]["content"]
+    assert "change or delete data" in system
+    assert "read-only" in system
 
 
 # ---------- local secrets helper ----------

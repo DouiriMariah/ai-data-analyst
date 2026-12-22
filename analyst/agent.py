@@ -18,6 +18,7 @@ from analyst.db import get_sample_rows, get_schema, run_sql
 MAX_TOOL_CALLS = 3
 COULD_NOT_ANSWER = "I couldn't answer this reliably."
 RATE_LIMIT_MESSAGE = "Too many requests, please try again in a minute."
+DAILY_LIMIT_MESSAGE = "The demo has reached its daily limit, please try again tomorrow."
 API_ERROR_MESSAGE = "The AI service is not available right now, please try again later."
 ENV_VARS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")
 MAX_RATE_LIMIT_WAIT = 10  # seconds the app waits before its one retry on a 429
@@ -103,13 +104,22 @@ def rate_limit_info(error):
     }
 
 
+def is_daily_limit(info):
+    """True if a 429 was caused by the per-day quota (waiting a few seconds won't help)."""
+    return "perday" in str(info.get("quota_id") or "").lower()
+
+
 def _call_model(client, **kwargs):
     """Call the model; on a 429 (rate limit) or 5xx (e.g. 503 overloaded),
-    wait (max 10 s) and retry once. A second failure is raised to the caller."""
+    wait (max 10 s) and retry once. A second failure is raised to the caller.
+    A 429 from the per-day quota is raised at once, without retry."""
     try:
         return client.chat.completions.create(**kwargs)
     except openai.RateLimitError as e:
-        delay = rate_limit_info(e)["retry_delay"] or MAX_RATE_LIMIT_WAIT
+        info = rate_limit_info(e)
+        if is_daily_limit(info):
+            raise
+        delay = info["retry_delay"] or MAX_RATE_LIMIT_WAIT
         time.sleep(min(delay, MAX_RATE_LIMIT_WAIT))
     except openai.InternalServerError:
         time.sleep(SERVER_ERROR_WAIT)
@@ -141,6 +151,7 @@ Rules:
 - For time series, ORDER BY the date column ascending.
 - If a query fails, read the error and fix the SQL.
 - If the question is unrelated to this data, refuse politely in one sentence and do not call the tool.
+- If the user asks to change or delete data, do not call the tool: refuse politely and explain that this app is read-only.
 - Final answer: ONE sentence in plain English for a marketing manager, citing the key number."""
 
 
@@ -211,7 +222,9 @@ def ask(con, question, client=None):
                 client, model=model, messages=messages, tools=TOOLS, temperature=0,
             )
         except openai.RateLimitError as e:
-            return _result(RATE_LIMIT_MESSAGE, last_ok, trace, rate_limit_info(e))
+            info = rate_limit_info(e)
+            message = DAILY_LIMIT_MESSAGE if is_daily_limit(info) else RATE_LIMIT_MESSAGE
+            return _result(message, last_ok, trace, info)
         except openai.OpenAIError:
             # No details shown: never risk leaking config in the UI.
             return _result(API_ERROR_MESSAGE, last_ok, trace)
