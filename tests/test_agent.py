@@ -342,3 +342,31 @@ def test_load_local_secrets_fills_only_missing_vars(tmp_path, monkeypatch):
 
 def test_load_local_secrets_missing_file_is_ok(tmp_path):
     load_local_secrets(tmp_path / "nope.toml")  # no error
+
+
+# ---------- token usage ----------
+
+def with_usage(response, prompt, completion, total):
+    response.usage = SimpleNamespace(
+        prompt_tokens=prompt, completion_tokens=completion, total_tokens=total)
+    return response
+
+
+def small_table():
+    con = duckdb.connect(":memory:")
+    con.execute("CREATE TABLE data AS SELECT 1 AS n")
+    return con
+
+
+def test_ask_adds_up_the_tokens_of_all_model_calls():
+    client = FakeClient([
+        with_usage(tool_call("SELECT n FROM data"), 100, 10, 115),
+        with_usage(final_answer("It is 1."), 150, 20, 170),
+    ])
+    result = ask(small_table(), "What is n?", client=client)
+    assert result["usage"] == {"prompt_tokens": 250, "completion_tokens": 30, "total_tokens": 285}
+
+
+def test_ask_usage_is_none_when_the_provider_gives_none():
+    result = ask(small_table(), "What is n?", client=FakeClient([final_answer("It is 1.")]))
+    assert result["usage"] is None

@@ -185,7 +185,16 @@ def _tool_result_text(result):
     return text
 
 
-def _result(answer, last_ok=None, trace=None, rate_limit=None):
+def _add_usage(usage, response):
+    """Add the tokens of one model call to the running totals (if the provider gives them)."""
+    tokens = getattr(response, "usage", None)
+    if tokens is None:
+        return
+    for name in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        usage[name] = usage.get(name, 0) + (getattr(tokens, name, 0) or 0)
+
+
+def _result(answer, last_ok=None, trace=None, rate_limit=None, usage=None):
     """The dict returned by ask()."""
     df = None
     if last_ok is not None:
@@ -196,6 +205,7 @@ def _result(answer, last_ok=None, trace=None, rate_limit=None):
         "df": df,
         "trace": trace or [],
         "rate_limit": rate_limit,  # details of the 429, if one stopped the agent
+        "usage": usage or None,  # tokens added up over all model calls
     }
 
 
@@ -203,7 +213,8 @@ def ask(con, question, client=None):
     """Answer a question about the `data` table.
 
     Returns {"answer": str, "sql": str | None, "df": DataFrame | None,
-             "trace": [{sql, ok, error}], "rate_limit": dict | None}.
+             "trace": [{sql, ok, error}], "rate_limit": dict | None,
+             "usage": {prompt_tokens, completion_tokens, total_tokens} | None}.
     """
     if client is None:
         client = make_client()
@@ -213,6 +224,7 @@ def ask(con, question, client=None):
         {"role": "user", "content": question},
     ]
     trace = []
+    usage = {}
     last_ok = None  # last successful query and its result
 
     # Up to 3 tool calls, plus one more turn for the final answer.
@@ -225,19 +237,20 @@ def ask(con, question, client=None):
         except openai.RateLimitError as e:
             info = rate_limit_info(e)
             message = DAILY_LIMIT_MESSAGE if is_daily_limit(info) else RATE_LIMIT_MESSAGE
-            return _result(message, last_ok, trace, info)
+            return _result(message, last_ok, trace, info, usage=usage)
         except openai.OpenAIError:
             # No details shown: never risk leaking config in the UI.
-            return _result(API_ERROR_MESSAGE, last_ok, trace)
+            return _result(API_ERROR_MESSAGE, last_ok, trace, usage=usage)
 
+        _add_usage(usage, response)
         message = response.choices[0].message
         if not message.tool_calls:
-            return _result(message.content or COULD_NOT_ANSWER, last_ok, trace)
+            return _result(message.content or COULD_NOT_ANSWER, last_ok, trace, usage=usage)
 
         messages.append(_message_to_dict(message))
         for call in message.tool_calls:
             if len(trace) >= MAX_TOOL_CALLS:
-                return _result(COULD_NOT_ANSWER, last_ok, trace)
+                return _result(COULD_NOT_ANSWER, last_ok, trace, usage=usage)
             try:
                 query = json.loads(call.function.arguments)["query"]
             except (json.JSONDecodeError, KeyError, TypeError):
@@ -249,4 +262,4 @@ def ask(con, question, client=None):
                 last_ok = {**result, "sql": query}
             messages.append({"role": "tool", "tool_call_id": call.id, "content": _tool_result_text(result)})
 
-    return _result(COULD_NOT_ANSWER, last_ok, trace)
+    return _result(COULD_NOT_ANSWER, last_ok, trace, usage=usage)

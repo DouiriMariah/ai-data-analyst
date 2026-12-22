@@ -1,4 +1,5 @@
-"""Eval with the REAL model: replay the 10 questions and print a score, e.g. 9/10.
+"""Eval with the REAL model: replay the 10 questions, print a score (e.g. 9/10)
+and write eval/results.md.
 
 Calls analyst.agent.ask() directly, never the cached version in analyst/quota.py,
 so every score comes from real model calls (it uses free-tier quota: run it rarely).
@@ -13,9 +14,11 @@ Run: .venv\\Scripts\\python eval/run_eval.py
 """
 
 import json
+import os
 import re
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +33,7 @@ from analyst.agent import (  # noqa: E402
 )
 from analyst.db import load_csv  # noqa: E402
 
+RESULTS_PATH = ROOT / "eval" / "results.md"
 PAUSE_BETWEEN_QUESTIONS = 15  # seconds, for the free-tier rate limit
 RETRY_WAIT = 60  # seconds before the one retry when the model did not answer
 NOT_ANSWERED = (RATE_LIMIT_MESSAGE, DAILY_LIMIT_MESSAGE, API_ERROR_MESSAGE)
@@ -101,9 +105,9 @@ def ask_with_retry(con, question):
 
 
 def run(con, questions, pause=PAUSE_BETWEEN_QUESTIONS):
-    """Ask every question and print the score. Returns the score, or None if the
-    model could not be reached: an outage must not count as a wrong answer."""
-    score = 0
+    """Ask every question and print the score. Returns one dict per question, or None
+    if the model could not be reached: an outage must not count as a wrong answer."""
+    rows = []
     for i, q in enumerate(questions):
         if i > 0:
             time.sleep(pause)
@@ -112,20 +116,63 @@ def run(con, questions, pause=PAUSE_BETWEEN_QUESTIONS):
             print(f"INCOMPLETE: no score, stopped at question {q['id']}: {result['answer']}")
             return None
         ok = is_correct(q, result)
-        score += ok
+        rows.append({"id": q["id"], "level": q["level"], "question": q["question"],
+                     "expected": q["expected"], "answer": result["answer"], "ok": ok,
+                     "usage": result["usage"]})
         print(f"[{'PASS' if ok else 'FAIL'}] {q['id']}. ({q['level']}) {q['question']}")
-        print(f"  Expected: {q['expected']}")
-        print(f"  Answer  : {result['answer']}")
-        print(f"  SQL     : {result['sql']}\n", flush=True)
-    print(f"Score: {score}/{len(questions)}")
-    return score
+        print(f"  Answer: {result['answer']}")
+        print(f"  SQL   : {result['sql']}\n", flush=True)
+    print(f"Score: {score(rows)}")
+    return rows
+
+
+def score(rows):
+    return f"{sum(row['ok'] for row in rows)}/{len(rows)}"
+
+
+def average_tokens(rows):
+    """Average per question, over the questions where the provider gave the usage."""
+    usages = [row["usage"] for row in rows if row["usage"]]
+    if not usages:
+        return "not available"
+    total, prompt, completion = (
+        round(sum(u[name] for u in usages) / len(usages))
+        for name in ("total_tokens", "prompt_tokens", "completion_tokens")
+    )
+    return f"{total} (input {prompt}, output {completion})"
+
+
+def _cell(value):
+    """Text that is safe inside a Markdown table cell."""
+    return " ".join(str(value).split()).replace("|", "\\|")
+
+
+def results_markdown(rows, model, day):
+    lines = [
+        "# Eval results", "",
+        f"- Model: {model}",
+        f"- Date: {day}",
+        f"- Score: {score(rows)}",
+        f"- Average tokens per question: {average_tokens(rows)}", "",
+        "| id | level | question | expected | answer | pass/fail |",
+        "|---|---|---|---|---|---|",
+    ]
+    for row in rows:
+        cells = [row["id"], row["level"], row["question"], row["expected"], row["answer"],
+                 "pass" if row["ok"] else "fail"]
+        lines.append("| " + " | ".join(_cell(c) for c in cells) + " |")
+    return "\n".join(lines) + "\n"
 
 
 def main():
     load_local_secrets(ROOT / ".streamlit" / "secrets.toml")
     con = load_csv(str(ROOT / "data" / "campaigns.csv"))
-    if run(con, load_questions()) is None:
-        sys.exit(1)
+    rows = run(con, load_questions())
+    if rows is None:
+        sys.exit(1)  # the previous results.md is kept
+    text = results_markdown(rows, os.environ.get("LLM_MODEL", ""), date.today().isoformat())
+    RESULTS_PATH.write_text(text, encoding="utf-8")
+    print("Results written to eval/results.md")
 
 
 if __name__ == "__main__":
