@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from analyst.agent import ask
 from analyst.db import get_row_count, get_sample_rows, get_schema, load_csv
 
 DEFAULT_CSV = Path(__file__).parent / "data" / "campaigns.csv"
@@ -40,3 +41,50 @@ st.dataframe(schema, hide_index=True)
 
 st.subheader("First 5 rows")
 st.dataframe(get_sample_rows(con, 5), hide_index=True)
+
+# ---------- Ask a question ----------
+
+EXAMPLES = [
+    "What is the total spend by channel?",
+    "What is the ROAS by channel?",
+    "What was the daily revenue in November 2026?",
+]
+
+# Touch st.secrets so Streamlit loads it and copies root-level keys into
+# os.environ, which is where the agent reads its config. Values are never shown.
+try:
+    _ = "LLM_API_KEY" in st.secrets
+except Exception:
+    pass  # no secrets file: the agent will report what is missing
+
+st.subheader("Ask a question")
+example_clicked = False
+for col, example in zip(st.columns(len(EXAMPLES)), EXAMPLES):
+    if col.button(example, use_container_width=True):
+        st.session_state.question = example  # set before the text input is drawn
+        example_clicked = True
+
+question = st.text_input("Your question", key="question")
+if (st.button("Ask", type="primary") or example_clicked) and question.strip():
+    with st.spinner("The agent is working..."):
+        try:
+            st.session_state.result = ask(con, question)
+        except RuntimeError as e:  # LLM not configured
+            st.session_state.result = None
+            st.error(str(e))
+
+# Kept in session_state so a rerun (e.g. a click elsewhere) does not call the LLM again.
+result = st.session_state.get("result")
+if result:
+    st.markdown(f"**{result['answer']}**")
+    if result["sql"]:
+        st.code(result["sql"], language="sql")
+    if result["df"] is not None:
+        st.dataframe(result["df"], hide_index=True)
+    with st.expander("How the agent worked"):
+        if not result["trace"]:
+            st.write("No SQL was run.")
+        for i, step in enumerate(result["trace"], start=1):
+            status = "success" if step["ok"] else f"error: {step['error']}"
+            st.write(f"Tool call {i}: {status}")
+            st.code(step["sql"], language="sql")

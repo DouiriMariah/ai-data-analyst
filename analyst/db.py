@@ -66,3 +66,30 @@ def get_schema(con):
 def get_sample_rows(con, n=5):
     """First n rows of the `data` table, as a pandas DataFrame."""
     return con.execute(f"SELECT * FROM {TABLE} LIMIT {int(n)}").df()
+
+
+def run_sql(con, query, max_rows=200):
+    """Run one SQL query and return a plain dict (easy to send to the LLM).
+
+    Success: {"ok": True, "columns": [...], "rows": [...], "row_count": n, "truncated": bool}
+    Failure: {"ok": False, "error": "<DuckDB error message>"}
+    Only the first `max_rows` rows are returned; row_count is the full count.
+    """
+    # A new cursor per query, so concurrent users never share one cursor.
+    cur = con.cursor()
+    try:
+        cur.execute(query)
+        columns = [col[0] for col in cur.description] if cur.description else []
+        rows = cur.fetchall() if cur.description else []
+    except duckdb.Error as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        cur.close()
+
+    return {
+        "ok": True,
+        "columns": columns,
+        "rows": [list(row) for row in rows[:max_rows]],
+        "row_count": len(rows),
+        "truncated": len(rows) > max_rows,
+    }
