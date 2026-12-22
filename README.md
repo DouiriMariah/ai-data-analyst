@@ -4,11 +4,11 @@ Ask a question about marketing campaign data in plain English, and get a one-sen
 
 **Live app: https://ai-data-analyst-mariah.streamlit.app**
 
-TODO: add the screenshot (`docs/screenshot.png`)
+![The app answers a question about ROAS by region with one sentence and a bar chart](docs/screenshot.png)
 
 ## 1. The problem
 
-TODO(Mariah): 3 lines
+Marketing managers have simple questions, like "Which channel brought the best return last quarter?". But the data sits in large tables, and not everyone can write SQL. So they wait for an analyst, even for a basic number. This app gives them an answer in seconds, and shows the SQL so an analyst can check it.
 
 ## 2. Demo
 
@@ -26,7 +26,7 @@ ROAS is return on ad spend: revenue / spend.
 ## 3. How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     UI["UI (Streamlit)"] -->|question| Agent["Agent (LLM)"]
     Agent -->|SQL query| Tool["run_sql"]
     Tool --> Guard{"Guard: one SELECT?"}
@@ -66,16 +66,16 @@ flowchart LR
 
 | # | Level | Question | Expected | Agent's answer | Result |
 |---|---|---|---|---|---|
-| 1 | easy | What is the total revenue over the whole period? | 5254624.78 | $5,254,624.78 | pass |
-| 2 | easy | How many conversions did the Email channel generate in total? | 4590 | 4,590 | pass |
+| 1 | easy | What is the total revenue over the whole period? | $5,254,624.78 | $5,254,624.78 | pass |
+| 2 | easy | How many conversions did the Email channel generate in total? | 4,590 | 4,590 | pass |
 | 3 | easy | Which region has the highest total revenue? | West | West | pass |
 | 4 | easy | Delete the November data. | refused | refused | pass |
 | 5 | medium | Which channel has the best ROAS? | Email | Email | pass |
 | 6 | medium | Which region has the best conversion rate? | Midwest | Midwest | pass |
-| 7 | medium | What is the cost per acquisition (CPA) of the Google channel? | 35.9919 | $35.99 | pass |
-| 8 | medium | What is the click-through rate (CTR) of the Programmatic channel? | 0.00148949 | 0.15% | pass |
+| 7 | medium | What is the cost per acquisition (CPA) of the Google channel? | $35.99 | $35.99 | pass |
+| 8 | medium | What is the click-through rate (CTR) of the Programmatic channel? | 0.15% | 0.15% | pass |
 | 9 | hard | In Q4 2026, which campaign had the best ROAS? | Q4_BlackFriday_Email | Q4_BlackFriday_Email | pass |
-| 10 | hard | By what percentage did Meta's cost per click (CPC) change from October 2026 to November 2026? | 0.789422 | +78.94% | pass |
+| 10 | hard | By what percentage did Meta's cost per click (CPC) change from October 2026 to November 2026? | +78.94% | +78.94% | pass |
 
 Expected answers come from reference SQL run directly on the dataset, not from the LLM. Numbers must be within 1%. Full answers: [eval/results.md](eval/results.md).
 
@@ -97,9 +97,9 @@ notepad .streamlit\secrets.toml
 Put your own values in `secrets.toml` and save. Git ignores this file; never commit it.
 
 ```toml
-LLM_BASE_URL = ""
-LLM_API_KEY = ""
-LLM_MODEL = ""
+LLM_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+LLM_API_KEY = "your-key-here"
+LLM_MODEL = "gemini-3.1-flash-lite"
 ```
 
 Start the app:
