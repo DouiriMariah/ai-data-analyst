@@ -113,3 +113,22 @@ def test_spec_examples_are_refused():
     for query in ["DROP TABLE data", "DELETE FROM data", "SELECT 1; DROP TABLE data"]:
         assert run_sql(con, query)["ok"] is False
     assert get_row_count(con) == 10
+
+
+# ---------- Shared connection: every read uses its own cursor ----------
+
+class CursorOnly:
+    """Wraps a connection but only allows cursor(), like a connection shared by all visitors."""
+
+    def __init__(self, con):
+        self._con = con
+
+    def cursor(self):
+        return self._con.cursor()
+
+
+def test_preview_functions_use_their_own_cursor():
+    shared = CursorOnly(load_csv(str(OTHER_CSV)))
+    assert get_row_count(shared) == 10
+    assert [name for name, _ in get_schema(shared)] == ["product", "price", "units"]
+    assert len(get_sample_rows(shared, 3)) == 3

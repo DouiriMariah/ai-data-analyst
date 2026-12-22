@@ -56,8 +56,12 @@ def split_columns(df):
 
 
 def tooltips(df):
-    """One tooltip line per column, with a readable title."""
-    return [alt.Tooltip(col, title=nice_title(col)) for col in df.columns]
+    """One tooltip line per column, with a readable title. Decimals show 2 places."""
+    lines = []
+    for col in df.columns:
+        options = {"format": ",.2f"} if pd.api.types.is_float_dtype(df[col]) else {}
+        lines.append(alt.Tooltip(col, title=nice_title(col), **options))
+    return lines
 
 
 def line_chart(df, date_col, y, color_col=None):

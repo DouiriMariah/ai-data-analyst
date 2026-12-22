@@ -130,3 +130,10 @@ def test_more_than_10_colors_gives_no_chart():
         "spend": range(12),
     })
     assert pick_chart(df) == (None, None)
+
+
+def test_tooltip_rounds_decimals_to_2_places():
+    df = pd.DataFrame({"channel": ["Email", "Meta"], "roas": [9.12345, 2.3], "clicks": [3, 4]})
+    _, chart = pick_chart(df)
+    formats = {t["field"]: t.get("format") for t in chart.to_dict()["encoding"]["tooltip"]}
+    assert formats == {"channel": None, "roas": ",.2f", "clicks": None}

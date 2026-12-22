@@ -62,18 +62,21 @@ def _load_path(path):
 
 def get_row_count(con):
     """Number of rows in the `data` table."""
-    return con.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchall()[0][0]
+    with con.cursor() as cur:  # own cursor: all visitors share one connection
+        return cur.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchall()[0][0]
 
 
 def get_schema(con):
     """List of (column_name, type) for the `data` table, in column order."""
-    rows = con.execute(f"DESCRIBE {TABLE}").fetchall()
+    with con.cursor() as cur:
+        rows = cur.execute(f"DESCRIBE {TABLE}").fetchall()
     return [(row[0], row[1]) for row in rows]
 
 
 def get_sample_rows(con, n=5):
     """First n rows of the `data` table, as a pandas DataFrame."""
-    return con.execute(f"SELECT * FROM {TABLE} LIMIT {int(n)}").df()
+    with con.cursor() as cur:
+        return cur.execute(f"SELECT * FROM {TABLE} LIMIT {int(n)}").df()
 
 
 def run_sql(con, query, max_rows=200):
