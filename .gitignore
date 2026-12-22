@@ -3,3 +3,7 @@ __pycache__/
 .pytest_cache/
 .env
 .streamlit/secrets.toml
+
+SPEC.md
+CLAUDE.md
+.claude/

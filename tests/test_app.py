@@ -82,3 +82,21 @@ def test_answer_shows_insight_chart_table_sql_in_order(monkeypatch):
     after = [t for t in types[start:] if t in ("markdown", "vega_lite_chart", "dataframe",
                                                "code", "expander")]
     assert after[:5] == ["markdown", "vega_lite_chart", "dataframe", "code", "expander"]
+
+
+def test_session_limit_shows_demo_message(monkeypatch):
+    """After 10 new questions in a session, the app shows the demo limit and does not call the agent."""
+    import analyst.agent
+    from analyst import quota
+
+    calls = []
+    monkeypatch.setattr(analyst.agent, "ask", lambda con, question: calls.append(question))
+
+    at = AppTest.from_file(str(APP), default_timeout=30)
+    at.session_state[quota.COUNTER_KEY] = quota.MAX_NEW_QUESTIONS
+    at.run()
+    next(b for b in at.button if b.label == "What is the ROAS by channel?").click().run()
+
+    assert not at.exception
+    assert calls == []
+    assert any(quota.DEMO_LIMIT_MESSAGE in w.value for w in at.warning)

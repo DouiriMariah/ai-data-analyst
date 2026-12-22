@@ -5,7 +5,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from analyst.agent import ask
+import analyst.agent
+from analyst import quota
 from analyst.charts import pick_chart
 from analyst.db import get_row_count, get_sample_rows, get_schema, load_csv
 
@@ -24,8 +25,10 @@ st.write("Ask questions about your marketing data.")
 uploaded = st.file_uploader("Upload a CSV file", type="csv")
 if uploaded is not None:
     source = uploaded.getvalue()
+    dataset = quota.dataset_id(source)
 else:
     source = str(DEFAULT_CSV)
+    dataset = quota.dataset_id(DEFAULT_CSV.read_bytes())
     st.info("Using sample dataset (synthetic)")
 
 try:
@@ -69,14 +72,20 @@ question = st.text_input("Your question", key="question")
 if (st.button("Ask", type="primary") or example_clicked) and question.strip():
     with st.spinner("The agent is working..."):
         try:
-            st.session_state.result = ask(con, question)
+            # Cached answers are shared by all visitors; new questions count toward
+            # this session's demo limit (protects the free-tier quota).
+            st.session_state.result = quota.answer_question(
+                con, dataset, question, quota.SHARED_CACHE, st.session_state, analyst.agent.ask,
+            )
         except RuntimeError as e:  # LLM not configured
             st.session_state.result = None
             st.error(str(e))
 
 # Kept in session_state so a rerun (e.g. a click elsewhere) does not call the LLM again.
 result = st.session_state.get("result")
-if result:
+if result and result.get("limit_reached"):
+    st.warning(result["answer"])
+elif result:
     # Order: insight, chart (if any), table, SQL, then how the agent worked.
     st.markdown(f"**{result['answer']}**")
     _, chart = pick_chart(result["df"])
