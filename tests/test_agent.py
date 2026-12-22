@@ -186,6 +186,15 @@ def test_system_prompt_has_granularity_and_ordering_rules(con):
     assert "ORDER BY the date column ascending" in system
 
 
+def test_system_prompt_has_chart_friendly_rule(con):
+    client = FakeClient([final_answer("ok")])
+    ask(con, "Best channel by ROAS?", client=client)
+    system = client.calls[0][0]["content"]
+    assert "Put the metric the question asks about as the FIRST number column." in system
+    assert ("For a comparison or a 'best X' question, return all compared rows "
+            "sorted by that metric, not only the winner.") in system
+
+
 def test_model_is_called_with_temperature_0(con):
     client = FakeClient([tool_call(GOOD_SQL), final_answer("done")])
     ask(con, "Total spend?", client=client)

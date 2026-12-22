@@ -52,3 +52,33 @@ def test_example_click_shows_sql_table_and_trace(monkeypatch):
     assert any(c.value == "SELECT channel FROM data" for c in at.code)
     assert len(at.dataframe) == 3  # schema, first 5 rows, result
     assert at.expander[0].label == "How the agent worked"
+
+
+def test_answer_shows_insight_chart_table_sql_in_order(monkeypatch):
+    """With a 2-row result the app draws a chart, in this order:
+    insight, chart, table, SQL, then the "How the agent worked" expander."""
+    import pandas as pd
+
+    import analyst.agent
+
+    fake = {
+        "answer": "Email has the best ROAS at 9.1.",
+        "sql": "SELECT channel, roas FROM data",
+        "df": pd.DataFrame({"channel": ["Email", "Meta"], "roas": [9.1, 2.3]}),
+        "trace": [{"sql": "SELECT channel, roas FROM data", "ok": True, "error": None}],
+    }
+    monkeypatch.setattr(analyst.agent, "ask", lambda con, question: fake)
+
+    at = AppTest.from_file(str(APP), default_timeout=30).run()
+    next(b for b in at.button if b.label == "What is the ROAS by channel?").click().run()
+    assert not at.exception
+
+    charts = at.get("vega_lite_chart")
+    assert len(charts) == 1
+
+    # Order of the elements drawn after the "Ask" button.
+    types = [el.type for el in at.main]
+    start = max(i for i, el in enumerate(at.main) if el.type == "markdown" and "best ROAS" in el.value)
+    after = [t for t in types[start:] if t in ("markdown", "vega_lite_chart", "dataframe",
+                                               "code", "expander")]
+    assert after[:5] == ["markdown", "vega_lite_chart", "dataframe", "code", "expander"]

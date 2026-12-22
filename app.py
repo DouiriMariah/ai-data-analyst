@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from analyst.agent import ask
+from analyst.charts import pick_chart
 from analyst.db import get_row_count, get_sample_rows, get_schema, load_csv
 
 DEFAULT_CSV = Path(__file__).parent / "data" / "campaigns.csv"
@@ -76,11 +77,15 @@ if (st.button("Ask", type="primary") or example_clicked) and question.strip():
 # Kept in session_state so a rerun (e.g. a click elsewhere) does not call the LLM again.
 result = st.session_state.get("result")
 if result:
+    # Order: insight, chart (if any), table, SQL, then how the agent worked.
     st.markdown(f"**{result['answer']}**")
-    if result["sql"]:
-        st.code(result["sql"], language="sql")
+    _, chart = pick_chart(result["df"])
+    if chart is not None:
+        st.altair_chart(chart, width="stretch")
     if result["df"] is not None:
         st.dataframe(result["df"], hide_index=True)
+    if result["sql"]:
+        st.code(result["sql"], language="sql")
     with st.expander("How the agent worked"):
         if not result["trace"]:
             st.write("No SQL was run.")

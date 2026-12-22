@@ -149,6 +149,7 @@ Rules:
 - Use clear column aliases (e.g. roas, total_spend) and ORDER BY the main metric.
 - Return the granularity the question asks for: 'daily', 'by channel', 'per region', 'monthly' → one row per day / channel / region / month. Never collapse those rows into a single summary row. The one-sentence answer summarizes the rows; the table keeps them.
 - For time series, ORDER BY the date column ascending.
+- Put the metric the question asks about as the FIRST number column. For a comparison or a 'best X' question, return all compared rows sorted by that metric, not only the winner.
 - If a query fails, read the error and fix the SQL.
 - If the question is unrelated to this data, refuse politely in one sentence and do not call the tool.
 - If the user asks to change or delete data, do not call the tool: refuse politely and explain that this app is read-only.
