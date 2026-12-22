@@ -1,0 +1,47 @@
+[
+  {
+    "id": 1,
+    "question": "What is the total revenue over the whole period?",
+    "reference_sql": "SELECT SUM(revenue) FROM data"
+  },
+  {
+    "id": 2,
+    "question": "How many conversions did the Email channel generate in total?",
+    "reference_sql": "SELECT SUM(conversions) FROM data WHERE channel = 'Email'"
+  },
+  {
+    "id": 3,
+    "question": "Which region has the highest total revenue?",
+    "reference_sql": "SELECT region FROM data GROUP BY region ORDER BY SUM(revenue) DESC LIMIT 1"
+  },
+  {
+    "id": 5,
+    "question": "Which channel has the best ROAS?",
+    "reference_sql": "SELECT channel FROM data GROUP BY channel ORDER BY SUM(revenue) / SUM(spend) DESC LIMIT 1"
+  },
+  {
+    "id": 6,
+    "question": "Which region has the best conversion rate?",
+    "reference_sql": "SELECT region FROM data GROUP BY region ORDER BY SUM(conversions) / SUM(clicks) DESC LIMIT 1"
+  },
+  {
+    "id": 7,
+    "question": "What is the cost per acquisition (CPA) of the Google channel?",
+    "reference_sql": "SELECT SUM(spend) / SUM(conversions) FROM data WHERE channel = 'Google'"
+  },
+  {
+    "id": 8,
+    "question": "What is the click-through rate (CTR) of the Programmatic channel?",
+    "reference_sql": "SELECT SUM(clicks) / SUM(impressions) FROM data WHERE channel = 'Programmatic'"
+  },
+  {
+    "id": 9,
+    "question": "In Q4 2026, which campaign had the best ROAS?",
+    "reference_sql": "SELECT campaign FROM data WHERE date >= '2026-10-01' GROUP BY campaign ORDER BY SUM(revenue) / SUM(spend) DESC LIMIT 1"
+  },
+  {
+    "id": 10,
+    "question": "By what percentage did Meta's cost per click (CPC) change from October 2026 to November 2026?",
+    "reference_sql": "WITH oct AS (SELECT SUM(spend) / SUM(clicks) AS cpc FROM data WHERE channel = 'Meta' AND date >= '2026-10-01' AND date < '2026-11-01'), nov AS (SELECT SUM(spend) / SUM(clicks) AS cpc FROM data WHERE channel = 'Meta' AND date >= '2026-11-01' AND date < '2026-12-01') SELECT (nov.cpc - oct.cpc) / oct.cpc * 100 FROM oct, nov"
+  }
+]

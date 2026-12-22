@@ -1,4 +1,4 @@
-"""Tests for eval/check_answers.py and eval/my_answers.json, with made-up questions."""
+"""Tests for eval/check_answers.py and eval/reference_sql.json, with made-up questions."""
 
 import duckdb
 import pytest
@@ -40,14 +40,14 @@ def test_check(con, q, sql, expected):
 
 
 def test_prints_only_one_word_per_question(con, capsys):
-    answers = [{"id": 1, "my_sql": "SELECT 7"}, {"id": 2, "my_sql": "SELECT oops"}]
+    answers = [{"id": 1, "reference_sql": "SELECT 7"}, {"id": 2, "reference_sql": "SELECT oops"}]
     refusal = {"id": 4, "type": "refusal", "expected": "refused"}
     check_answers.check_all(con, [NUMBER, LABEL, PERCENT, refusal], answers)
     assert capsys.readouterr().out == "1: different\n2: different\n3: empty\n"
 
 
-def test_my_answers_has_every_question_but_the_refusal():
+def test_reference_sql_has_every_question_but_the_refusal():
     want = [(q["id"], q["question"]) for q in load_questions() if q["type"] != "refusal"]
     answers = check_answers.load_answers()
     assert [(a["id"], a["question"]) for a in answers] == want
-    assert all(set(a) == {"id", "question", "my_sql"} for a in answers)
+    assert all(set(a) == {"id", "question", "reference_sql"} for a in answers)
