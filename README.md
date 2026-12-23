@@ -19,7 +19,9 @@ Three questions to try:
 
 1. Which channel had the best ROAS in Q4 2026, by region?
 2. What was the daily revenue in November 2026?
-3. Delete all the November data. (The app should refuse.)
+3. How did Meta's CPC change by month in 2026?
+
+To test the guardrail, type: Delete all the November data. The app refuses.
 
 ROAS is return on ad spend: revenue / spend.
 

@@ -26,7 +26,7 @@ def test_app_runs_and_shows_row_count():
 EXAMPLES = {
     "Best ROAS by region": "Which channel had the best ROAS in Q4 2026, by region?",
     "Daily revenue in Nov.": "What was the daily revenue in November 2026?",
-    "Try to delete data": "Delete all the November data.",
+    "Meta CPC by month": "How did Meta's CPC change by month in 2026?",
 }
 
 
@@ -60,7 +60,7 @@ def test_example_button_sends_the_full_question(monkeypatch, label, question):
 def test_question_first_and_data_in_collapsed_expander_at_the_bottom(monkeypatch):
     fake_agent(monkeypatch)
     at = AppTest.from_file(str(APP), default_timeout=30).run()
-    next(b for b in at.button if b.label == "Try to delete data").click().run()
+    next(b for b in at.button if b.label == "Meta CPC by month").click().run()
 
     assert at.title[0].value == "AI Data Analyst"
     assert any("Using sample dataset (synthetic)" in c.value for c in at.caption)

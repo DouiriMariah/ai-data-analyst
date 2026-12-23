@@ -17,7 +17,7 @@ DEFAULT_CSV = Path(__file__).parent / "data" / "campaigns.csv"
 EXAMPLES = {
     "Best ROAS by region": "Which channel had the best ROAS in Q4 2026, by region?",
     "Daily revenue in Nov.": "What was the daily revenue in November 2026?",
-    "Try to delete data": "Delete all the November data.",
+    "Meta CPC by month": "How did Meta's CPC change by month in 2026?",
 }
 
 st.set_page_config(page_title="AI Data Analyst")
