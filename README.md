@@ -13,7 +13,7 @@ Marketing managers have simple questions, like "Which channel brought the best r
 ## 2. Demo
 
 - Live app: https://ai-data-analyst-mariah.streamlit.app (free hosting: it may take a moment to wake up)
-- Video: TODO
+- Video: [Watch the 1-minute demo (captions, no sound)](https://github.com/DouiriMariah/ai-data-analyst/blob/main/docs/demo.mp4)
 
 Three questions to try:
 

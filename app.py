@@ -9,7 +9,7 @@ import analyst.agent
 from analyst import quota
 from analyst.charts import pick_chart
 from analyst.db import get_row_count, get_sample_rows, get_schema, load_csv
-from analyst.display import for_display
+from analyst.display import answer_for_markdown, for_display
 
 DEFAULT_CSV = Path(__file__).parent / "data" / "campaigns.csv"
 
@@ -126,7 +126,9 @@ with page:
         st.warning(result["answer"])
     elif result:
         # Order: insight, chart (if any), table, SQL, then how the agent worked.
-        st.markdown(f"**{result['answer']}**")
+        # Only the first line is bold: bold does not work across several paragraphs.
+        sentence, _, rest = answer_for_markdown(result["answer"]).strip().partition("\n")
+        st.markdown(f"**{sentence.strip()}**\n{rest}")
         _, chart = pick_chart(result["df"])
         if chart is not None:
             st.altair_chart(chart, width="stretch")

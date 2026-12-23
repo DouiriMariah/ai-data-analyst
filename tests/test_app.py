@@ -308,6 +308,29 @@ def test_answer_shows_insight_chart_table_sql_in_order(monkeypatch):
     assert after[:5] == ["markdown", "vega_lite_chart", "dataframe", "code", "expander"]
 
 
+def show_answer(monkeypatch, answer):
+    """Ask one question; the fake agent gives `answer`. Returns (app, result dict)."""
+    import analyst.agent
+
+    fake = {"answer": answer, "sql": None, "df": None, "trace": []}
+    monkeypatch.setattr(analyst.agent, "ask", lambda con, question: fake)
+    return click(open_app(), "Meta CPC by month"), fake
+
+
+def test_dollar_amounts_are_shown_and_stored_answer_is_unchanged(monkeypatch):
+    answer = "CPC was **between** $0.83 and $0.85."
+    at, fake = show_answer(monkeypatch, answer)
+    assert r"**CPC was between \$0.83 and \$0.85.**" in [m.value.strip() for m in at.markdown]
+    assert at.session_state.result["answer"] == answer
+    assert fake["answer"] == answer  # same dict as in the cache
+
+
+def test_only_the_first_line_is_bold(monkeypatch):
+    """If the model adds a table after the sentence, no stray ** is shown."""
+    at, _ = show_answer(monkeypatch, "Paris sold 198.\n\n| store |\n|---|\n| Paris |")
+    assert "**Paris sold 198.**\n\n| store |\n|---|\n| Paris |" in [m.value.strip() for m in at.markdown]
+
+
 def test_session_limit_shows_demo_message(monkeypatch):
     """After 10 new questions in a session, the app shows the demo limit and does not call the agent."""
     import analyst.agent

@@ -1,4 +1,4 @@
-"""Make a table easy to read on screen. Display only: always works on a copy."""
+"""Make a table or an answer easy to read on screen. Display only: always works on a copy."""
 
 from decimal import Decimal
 
@@ -20,6 +20,13 @@ def _clean_column(column):
     if column.dtype == object:  # DuckDB DECIMAL values arrive as Python Decimal objects
         return column.map(lambda v: round(v, DECIMALS) if isinstance(v, Decimal) else v)
     return column
+
+
+def answer_for_markdown(answer):
+    """Copy of the answer that is safe for st.markdown: no "**", and "$" escaped
+    (Streamlit shows the text between two "$" as a LaTeX formula)."""
+    text = answer.replace("**", "").replace("\\$", "$")  # undo existing escapes first
+    return text.replace("$", "\\$")
 
 
 def for_display(df):

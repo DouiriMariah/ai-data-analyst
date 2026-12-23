@@ -6,7 +6,7 @@ from decimal import Decimal
 import pandas as pd
 
 from analyst.db import get_sample_rows, load_csv
-from analyst.display import for_display
+from analyst.display import answer_for_markdown, for_display
 
 
 def test_midnight_timestamps_become_plain_dates():
@@ -42,3 +42,22 @@ def test_duplicate_column_names_do_not_crash():
 def test_sample_rows_show_no_time():
     shown = for_display(get_sample_rows(load_csv("data/campaigns.csv")))
     assert str(shown["date"].iloc[0]) == "2026-06-01"
+
+
+# ---------- Answer sentence ----------
+
+def test_two_dollar_amounts_are_escaped_so_they_are_not_latex():
+    shown = answer_for_markdown("CPC was between $0.83 and $0.85.")
+    assert shown == r"CPC was between \$0.83 and \$0.85."
+
+
+def test_already_escaped_dollar_is_not_escaped_twice():
+    assert answer_for_markdown(r"CPC was \$0.83.") == r"CPC was \$0.83."
+
+
+def test_bold_marks_are_removed():
+    assert answer_for_markdown("**Email** has the best ROAS.") == "Email has the best ROAS."
+
+
+def test_campaign_name_is_unchanged():
+    assert answer_for_markdown("Q4_BlackFriday_Email") == "Q4_BlackFriday_Email"
