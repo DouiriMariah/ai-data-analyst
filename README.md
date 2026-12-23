@@ -125,6 +125,7 @@ Run the eval (real LLM calls: it uses your quota and overwrites `eval/results.md
 ## 7. Limits and next steps
 
 - **MCP server:** expose the same tools to other AI assistants.
+- **Other CSV files are barely tested:** the eval covers only the sample dataset. Another CSV (30 rows of store sales) had only a quick manual check: 2 of 2 answers matched direct SQL, and 1 unrelated question was refused.
 - **Stronger eval:** harder and vaguer questions, each repeated several times.
 - **Multiple tables:** today the app reads one CSV at a time, with no joins between files.
 - **Query time limit:** there is none yet, so a very heavy query could block the app.

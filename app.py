@@ -20,12 +20,18 @@ EXAMPLES = {
     "Meta CPC by month": "How did Meta's CPC change by month in 2026?",
 }
 
+NOT_CSV_MESSAGE = "This file is not a CSV. Remove it or upload a .csv file."
+FALLBACK_WARNING = "Your file could not be read. Using the sample dataset instead."
+PRIVACY_NOTE = ("Demo app: do not upload confidential data. Column names, sample rows and "
+                "query results are sent to the LLM provider.")
+
 st.set_page_config(page_title="AI Data Analyst")
 
 
-@st.cache_resource(show_spinner="Loading data...")
+@st.cache_resource(show_spinner="Loading data...", max_entries=5)
 def load_data(source):
-    """Load the CSV once per distinct file (path or uploaded bytes)."""
+    """Load the CSV once per distinct file (path or uploaded bytes).
+    Only the 5 latest datasets are kept, so old uploads leave memory."""
     return load_csv(source)
 
 
@@ -45,20 +51,33 @@ about = st.expander("About the data", expanded=False)
 
 # ---------- About the data (bottom) ----------
 
-uploaded = about.file_uploader("Upload a CSV file", type="csv")
+# No type="csv" here: Streamlit's own error message would cover the remove (X) button.
+# We check the file ourselves and show the error below the uploader.
+uploaded = about.file_uploader("Upload a CSV file")
+con = None
 if uploaded is not None:
-    source = uploaded.getvalue()
-    dataset = quota.dataset_id(source)
-else:
-    source = str(DEFAULT_CSV)
+    try:
+        if not uploaded.name.lower().endswith(".csv"):
+            raise ValueError(NOT_CSV_MESSAGE)
+        source = uploaded.getvalue()
+        con = load_data(source)
+        dataset = quota.dataset_id(source)
+    except ValueError as e:
+        about.error(str(e))
+        page.warning(FALLBACK_WARNING)
+about.caption(PRIVACY_NOTE)
+
+# No upload, or a bad one: use the sample dataset.
+using_sample = con is None
+if using_sample:
+    con = load_data(str(DEFAULT_CSV))
     dataset = quota.dataset_id(DEFAULT_CSV.read_bytes())
     page.caption("Using sample dataset (synthetic)")
 
-try:
-    con = load_data(source)
-except ValueError as e:
-    page.error(str(e))
-    st.stop()
+# The previous answer was about the previous dataset: forget it.
+if st.session_state.get("dataset") != dataset:
+    st.session_state.dataset = dataset
+    st.session_state.result = None
 
 with about:
     st.metric("Rows", f"{get_row_count(con):,}")
@@ -82,8 +101,11 @@ with page:
     # A horizontal row wraps on small screens, so labels are never cut off.
     with st.container(horizontal=True):
         ask_clicked = st.button("Ask", type="primary")
-        for label, text in EXAMPLES.items():
-            st.button(label, on_click=use_example, args=(text,))
+        if using_sample:  # the examples are about the sample dataset only
+            for label, text in EXAMPLES.items():
+                st.button(label, on_click=use_example, args=(text,))
+    if not using_sample:
+        st.caption("Ask a question about your file")
     example_clicked = st.session_state.pop("example_clicked", False)
 
     if (ask_clicked or example_clicked) and question.strip():

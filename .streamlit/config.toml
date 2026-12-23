@@ -1,0 +1,3 @@
+[server]
+# Largest file a visitor can upload, in MB.
+maxUploadSize = 10
